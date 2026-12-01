@@ -1,0 +1,133 @@
+{
+  "packageBase": "dev.shipit.r8configanalyzer",
+  "summary": "Compose app that loads two exporter classes by class name from assets/exporters.txt, so it needs a keep rule. The broken flavor uses a package-wide rule (-keep class dev.shipit.r8configanalyzer.** { *; }); the fixed flavor keeps only Exporter implementations' class names and no-arg constructors. Both flavors run the exporters successfully. An Inspect APK button reads the installed APK and its DEX on the device and shows APK size, DEX size, class count, how many app classes kept readable names, the runtime name of the Order class, and whether three unused legacy classes shipped. The debug build type is configured like release (R8 + resource shrinking, not debuggable, debug-signed) so capture films the optimized APK; debug and release sizes are byte-identical. The R8 Configuration Analyzer (AGP 9.5.2 here; docs require 9.3.0+) runs during every R8 build and as :app:analyzeBrokenReleaseR8Config. It ranks the broad rule #1, tags it PACKAGE_WIDE, and reports 29 classes / 91 fields / 253 methods kept (373 items vs 130 for the next rule). Measured (3 clean builds, identical): APK 1,559,766 -> 1,543,378 bytes (-16,388, -1.05%), DEX 1,365,784 -> 1,341,260 bytes (-24,524, -1.80%), DEX classes 1,739 -> 1,700, readable app classes 29 -> 3, analyzer scores shrinking 97.9 -> 98.9, optimization 97.4 -> 98.4, obfuscation 98.0 -> 99.0. The app itself was not run in this stage (no emulator allowed); R8's mapping.txt/usage.txt confirm the exporters keep their names in both flavors and the legacy classes are removed only in fixed.",
+  "breakDescription": "One package-wide keep rule, written to protect two reflection-loaded classes, silently keeps all 29 classes in the app package with every member: no shrinking, no optimization, original names. Dead legacy code ships, the Order class keeps its readable name dev.shipit.r8configanalyzer.export.Order, and nothing fails at build or run time. The R8 Configuration Analyzer names the rule as the costliest in the build (PACKAGE_WIDE, 373 kept items).",
+  "fixDescription": "Replace it with a narrow rule that keeps only what reflection needs: -keep class * implements dev.shipit.r8configanalyzer.export.Exporter { public <init>(); }. The exporters still load, the legacy classes are removed, only 3 app classes keep readable names (MainActivity, CsvExporter, JsonExporter), the APK drops 16,388 bytes and DEX 24,524 bytes, and each analyzer score rises by 1.0 point.",
+  "needsOwnerHardware": false,
+  "reproduces": true,
+  "flows": {
+    "cap-broken-inspect": {
+      "variant": "broken",
+      "description": "Broken flavor: red BROKEN badge, the package-wide rule on screen. Tap Inspect APK: APK 1,523.2 KB, DEX 1,333.8 KB, 1,739 classes in DEX, 29 app classes with readable names, Order class name shown in full (dev.shipit.r8configanalyzer.export.Order, red), and all three legacy classes listed as SHIPPED in red.",
+      "steps": [
+        {
+          "launch": true
+        },
+        {
+          "waitMs": 1500
+        },
+        {
+          "tapText": "Inspect APK"
+        },
+        {
+          "waitMs": 3000
+        }
+      ]
+    },
+    "cap-broken-exporters": {
+      "variant": "broken",
+      "description": "Broken flavor: tap Run exporters. CSV: OK and JSON: OK with the first line of each export. This is why the broad rule looked fine: the feature works.",
+      "steps": [
+        {
+          "launch": true
+        },
+        {
+          "waitMs": 1500
+        },
+        {
+          "tapText": "Run exporters"
+        },
+        {
+          "waitMs": 3000
+        }
+      ]
+    },
+    "cap-fixed-inspect": {
+      "variant": "fixed",
+      "description": "Fixed flavor: green FIXED badge, the narrow Exporter rule on screen. Tap Inspect APK: APK 1,507.2 KB, DEX 1,309.8 KB, 1,700 classes in DEX, 3 app classes with readable names, Order class name shown obfuscated (short R8 name, green), all three legacy classes listed as removed in green.",
+      "steps": [
+        {
+          "launch": true
+        },
+        {
+          "waitMs": 1500
+        },
+        {
+          "tapText": "Inspect APK"
+        },
+        {
+          "waitMs": 3000
+        }
+      ]
+    },
+    "cap-fixed-exporters": {
+      "variant": "fixed",
+      "description": "Fixed flavor: tap Run exporters. CSV: OK and JSON: OK, proving the narrow rule still keeps exactly what reflection loads.",
+      "steps": [
+        {
+          "launch": true
+        },
+        {
+          "waitMs": 1500
+        },
+        {
+          "tapText": "Run exporters"
+        },
+        {
+          "waitMs": 3000
+        }
+      ]
+    }
+  },
+  "snippets": {
+    "code-broad-rule": {
+      "description": "The broken flavor's keep file: one package-wide rule that keeps every class and member in the app package.",
+      "file": "app/keep-broken.pro",
+      "startLine": 1,
+      "endLine": 5,
+      "highlight": [
+        5
+      ]
+    },
+    "code-reflection-load": {
+      "description": "Why a rule is needed at all: exporters are created by class name read from an asset, which R8 cannot trace.",
+      "file": "app/src/main/java/dev/shipit/r8configanalyzer/export/ExporterLoader.kt",
+      "startLine": 25,
+      "endLine": 34,
+      "highlight": [
+        27,
+        28,
+        29
+      ]
+    },
+    "code-narrow-rule": {
+      "description": "The fix: keep only Exporter implementations' class names and their public no-arg constructors.",
+      "file": "app/keep-fixed.pro",
+      "startLine": 1,
+      "endLine": 7,
+      "highlight": [
+        5,
+        6,
+        7
+      ]
+    },
+    "code-flavor-keep-files": {
+      "description": "The only difference between the flavors: which keep file each one adds to R8.",
+      "file": "app/build.gradle.kts",
+      "startLine": 41,
+      "endLine": 52,
+      "highlight": [
+        45,
+        51
+      ]
+    }
+  },
+  "notReproducible": [
+    "Scale: in this demo the broad rule covers the whole app package (29 classes), but that is small next to Compose, so the measured saving is about 1% of the APK (16,388 bytes) and about 1 point on each analyzer score. The brief's 'large part of the app' holds only as 'all of the app's own code'. Larger numbers from real apps are not measured here and must not be claimed.",
+    "The analyzer report is an HTML page on the build machine, not on the emulator, so no adb flow can film it. It must be screen-recorded on the desktop (app/build/reports/r8/r8-config-analyzer-brokenRelease.html after ./gradlew :app:analyzeBrokenReleaseR8Config). Its file-origin data contains absolute local paths, including the home directory name, for library rule files. Crop or avoid any view that shows them.",
+    "The broad rule lives in the app's own keep file. The brief's alternative, a broad rule arriving through a library's consumer rules (filterable with optimization.keepRules { it.ignoreFrom(...) }), is not reproduced.",
+    "Jetpack Keep annotations (androidx.annotation.keep:keep 1.0.0-alpha01 plus its Gradle plugin, alpha) are not used. The fix shown is a narrow keep rule.",
+    "Debug and release build types are configured identically so capture can film the R8-optimized APK. The installed debug APK is byte-identical in size to the release APK, but it is labeled debug by the build system.",
+    "This stage did not run the app (no emulator or adb allowed). On-screen values in the flow descriptions are derived from the measured APKs (KB = bytes / 1024) and the R8 mapping/usage files, and the capture stage must confirm them on screen."
+  ]
+}

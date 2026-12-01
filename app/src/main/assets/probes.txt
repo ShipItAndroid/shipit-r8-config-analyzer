@@ -1,0 +1,3 @@
+dev.shipit.r8configanalyzer.legacy.LegacyXmlExporter
+dev.shipit.r8configanalyzer.legacy.LegacyReportLayout
+dev.shipit.r8configanalyzer.legacy.LegacyCurrencyTable

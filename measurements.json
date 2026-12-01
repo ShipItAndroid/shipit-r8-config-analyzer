@@ -1,0 +1,104 @@
+{
+  "measuredOn": "2026-11-30",
+  "machine": {
+    "os": "macOS 27.0 (Darwin 27.0.0), aarch64 (Apple silicon)",
+    "jdk": "OpenJDK 21.0.13 (Homebrew)",
+    "gradle": "9.9.1",
+    "androidGradlePlugin": "9.5.2",
+    "kotlin": "2.4.21",
+    "composeBom": "2026.09.00"
+  },
+  "method": [
+    "Both flavors share all code; the only difference is the flavor keep file: app/keep-broken.pro (-keep class dev.shipit.r8configanalyzer.** { *; }) vs app/keep-fixed.pro (-keep class * implements dev.shipit.r8configanalyzer.export.Exporter { public <init>(); }).",
+    "Debug and release build types are configured identically (R8 on, shrinkResources on, not debuggable, debug-signed), so capture can install the debug APK. Their outputs were byte-identical in size in every run.",
+    "Each run: ./gradlew clean, then ./gradlew assembleBrokenDebug assembleFixedDebug assembleBrokenRelease assembleFixedRelease. Run 1 used the default build cache; run 2 also ran :app:analyzeBrokenReleaseR8Config and :app:analyzeFixedReleaseR8Config; run 3 used --no-build-cache --rerun-tasks so R8 ran from scratch.",
+    "Numbers were read with ./gradlew --no-configuration-cache --init-script tools/measure.init.gradle.kts measureR8Demo: APK file size, the sum of the classes*.dex entries' sizes, class_defs_size from each DEX header, and the number of class descriptors starting with Ldev/shipit/r8configanalyzer/ (classes that kept their readable name).",
+    "Analyzer numbers come from the JSON embedded in the R8 Configuration Analyzer report that AGP writes during the build (app/build/outputs/mapping/<variant>/configanalyzer.html). Scores are recomputed with the report's own formula: 100 - (items whose keep constraints include DONT_SHRINK / DONT_OPTIMIZE / DONT_OBFUSCATE) / (liveClassCount + liveFieldCount + liveMethodCount) * 100, rounded to one decimal, as the report displays them. Per-rule counts are the lengths of each rule's classKeepRadius, fieldKeepRadius and methodKeepRadius arrays.",
+    "Builds are deterministic, so all three runs produced identical values; medians equal the raw values."
+  ],
+  "runs": 3,
+  "raw": {
+    "brokenDebug": {
+      "apkBytes": [1559766, 1559766, 1559766],
+      "dexBytes": [1365784, 1365784, 1365784],
+      "dexClassCount": [1739, 1739, 1739],
+      "readableAppClassCount": [29, 29, 29],
+      "shrinkingScore": [97.9, 97.9, 97.9],
+      "optimizationScore": [97.4, 97.4, 97.4],
+      "obfuscationScore": [98.0, 98.0, 98.0]
+    },
+    "fixedDebug": {
+      "apkBytes": [1543378, 1543378, 1543378],
+      "dexBytes": [1341260, 1341260, 1341260],
+      "dexClassCount": [1700, 1700, 1700],
+      "readableAppClassCount": [3, 3, 3],
+      "shrinkingScore": [98.9, 98.9, 98.9],
+      "optimizationScore": [98.4, 98.4, 98.4],
+      "obfuscationScore": [99.0, 99.0, 99.0]
+    },
+    "brokenRelease": {
+      "apkBytes": [1559766, 1559766, 1559766],
+      "dexBytes": [1365784, 1365784, 1365784],
+      "dexClassCount": [1739, 1739, 1739],
+      "readableAppClassCount": [29, 29, 29]
+    },
+    "fixedRelease": {
+      "apkBytes": [1543378, 1543378, 1543378],
+      "dexBytes": [1341260, 1341260, 1341260],
+      "dexClassCount": [1700, 1700, 1700],
+      "readableAppClassCount": [3, 3, 3]
+    }
+  },
+  "medians": {
+    "broken": {
+      "apkBytes": 1559766,
+      "dexBytes": 1365784,
+      "dexClassCount": 1739,
+      "readableAppClassCount": 29,
+      "shrinkingScore": 97.9,
+      "optimizationScore": 97.4,
+      "obfuscationScore": 98.0
+    },
+    "fixed": {
+      "apkBytes": 1543378,
+      "dexBytes": 1341260,
+      "dexClassCount": 1700,
+      "readableAppClassCount": 3,
+      "shrinkingScore": 98.9,
+      "optimizationScore": 98.4,
+      "obfuscationScore": 99.0
+    }
+  },
+  "deltas": {
+    "apkBytesSaved": 16388,
+    "apkPercentSaved": 1.05,
+    "dexBytesSaved": 24524,
+    "dexPercentSaved": 1.8,
+    "dexClassesRemoved": 39,
+    "readableAppClasses": "29 -> 3 (MainActivity, CsvExporter, JsonExporter)",
+    "analyzerScorePointsGained": 1.0
+  },
+  "analyzerBrokenRule": {
+    "rule": "-keep class dev.shipit.r8configanalyzer.** { *; }",
+    "origin": "app/keep-broken.pro, line 5",
+    "tags": ["PACKAGE_WIDE"],
+    "rankInReport": 1,
+    "keptClasses": 29,
+    "keptFields": 91,
+    "keptMethods": 253,
+    "keptTotal": 373,
+    "liveClasses": 4545,
+    "liveFields": 8166,
+    "liveMethods": 24972,
+    "percentOfLiveClasses": 0.64,
+    "percentOfLiveFields": 1.11,
+    "percentOfLiveMethods": 1.01,
+    "nextLargestRule": {
+      "rule": "-keepclassmembernames,allowobfuscation,allowshrinking class androidx.core.view.WindowInsetsCompat$*Impl* { <methods>; }",
+      "origin": "androidx.core:core:1.18.0",
+      "keptTotal": 130
+    }
+  },
+  "deadCodeCheck": "fixedDebug usage.txt lists legacy.LegacyXmlExporter, legacy.LegacyReportLayout and legacy.LegacyCurrencyTable as removed; in brokenDebug they are kept by the package-wide rule.",
+  "caveat": "The demo app's own code is about 30 classes inside a Compose app of roughly 4,500 live classes, so the absolute savings are small (about 16 KB of APK). The rule covers essentially all code written in the app package; its cost scales with how much code lives under the wildcard in a real app. Do not present these demo numbers as typical of a production app."
+}
