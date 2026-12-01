@@ -84,9 +84,11 @@
       "description": "The broken flavor's keep file: one package-wide rule that keeps every class and member in the app package.",
       "file": "app/keep-broken.pro",
       "startLine": 1,
-      "endLine": 5,
+      "endLine": 7,
       "highlight": [
-        5
+        5,
+        6,
+        7
       ]
     },
     "code-reflection-load": {
